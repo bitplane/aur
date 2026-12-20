@@ -1,0 +1,92 @@
+name: Check and update rars-cli
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: '51 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.latest.outputs.version }}
+    steps:
+      - uses: actions/checkout@v6
+      - id: latest
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh api repos/bitplane/rars/releases/latest --jq .tag_name)
+          [[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          current=$(sed -n 's/^pkgver=//p' rars-cli/PKGBUILD)
+          version=${tag#v}
+          if [[ $version != "$current" ]] && printf '%s\n' "$current" "$version" | sort -V -C; then
+            echo "version=$version" >> "$GITHUB_OUTPUT"
+          fi
+
+  build:
+    needs: version
+    if: needs.version.outputs.version || github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Build and test in Arch
+        shell: bash
+        run: |
+          pacman -Syu --noconfirm --needed rust namcap
+          useradd -m builder
+          cp -r rars-cli /home/builder/
+          cd /home/builder/rars-cli
+          chown -R builder .
+          if [[ -n $VERSION ]]; then
+            sed -i "s/^pkgver=.*/pkgver=$VERSION/;s/^pkgrel=.*/pkgrel=1/" PKGBUILD
+            runuser -u builder -- makepkg -g > ../sums
+            grep -Eq "^sha256sums=\\('[0-9a-f]{64}'\\)$" ../sums
+            sed -i '/^sha256sums=/d' PKGBUILD
+            sed -i '/^source=/r ../sums' PKGBUILD
+          fi
+          runuser -u builder -- makepkg --printsrcinfo > ../info
+          if [[ -z $VERSION ]]; then diff -u .SRCINFO ../info; fi
+          runuser -u builder -- makepkg
+          runuser -u builder -- namcap PKGBUILD rars-cli-[0-9]*.pkg.tar.zst
+          cp PKGBUILD "$GITHUB_WORKSPACE/rars-cli/"
+          cp ../info "$GITHUB_WORKSPACE/rars-cli/.SRCINFO"
+      - uses: actions/upload-artifact@v7
+        if: env.VERSION != ''
+        with:
+          name: recipe
+          path: |
+            rars-cli/PKGBUILD
+            rars-cli/.SRCINFO
+          include-hidden-files: true
+
+  update:
+    needs: [version, build]
+    if: needs.version.outputs.version && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v8
+        with:
+          name: recipe
+          path: rars-cli
+      - env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "Update rars-cli to $VERSION" rars-cli/PKGBUILD rars-cli/.SRCINFO
+          git push
