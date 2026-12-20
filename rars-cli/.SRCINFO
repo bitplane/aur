@@ -1,0 +1,15 @@
+pkgbase = rars-cli
+	pkgdesc = Create, extract, test and repair RAR archives
+	pkgver = 0.13.4
+	pkgrel = 1
+	url = https://github.com/bitplane/rars
+	arch = x86_64
+	license = Apache-2.0
+	makedepends = rust
+	depends = glibc
+	depends = libgcc
+	conflicts = rars
+	source = rars-0.13.4.tar.gz::https://github.com/bitplane/rars/archive/refs/tags/v0.13.4.tar.gz
+	sha256sums = da48359518c72c00b157e6c223bb8c97718907609e06b9a1227f2c4ed568f8ad
+
+pkgname = rars-cli
