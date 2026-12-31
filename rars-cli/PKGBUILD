@@ -1,7 +1,7 @@
 # Maintainer: Gareth Davidson <gaz@bitplane.net>
 
 pkgname=rars-cli
-pkgver=0.13.6
+pkgver=0.13.7
 pkgrel=1
 pkgdesc='Create, extract, test and repair RAR archives'
 arch=('x86_64')
@@ -11,7 +11,7 @@ depends=('glibc' 'libgcc')
 makedepends=('rust')
 conflicts=('rars')
 source=("rars-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
-sha256sums=('5e5b8a88862c47b0b396c37267281f3c073a99d6bc6b5181dc1e02e3a00fedc4')
+sha256sums=('c4e29ee993ccbdab52ced6793875e85a41f02614a1940c5b9f571272d7fcdcfe')
 
 prepare() {
     cd "rars-$pkgver"
